@@ -37,6 +37,9 @@
     toastTimerId: null,
     clearConfirmArmed: false,
     clearConfirmTimerId: null,
+
+    voices: [],
+    voicesReady: false,
   };
 
   // DOM references
@@ -63,6 +66,11 @@
     btnToggleAudio: document.getElementById('btn-toggle-audio'),
     iconAudioOn: document.getElementById('icon-audio-on'),
     iconAudioOff: document.getElementById('icon-audio-off'),
+    audioStatusText: document.getElementById('audio-status-text'),
+    audioVolume: document.getElementById('audio-volume'),
+    audioVolumeValue: document.getElementById('audio-volume-value'),
+    voiceSelect: document.getElementById('voice-select'),
+    audioPanel: document.querySelector('.audio-panel'),
     playerPhasePill: document.getElementById('player-phase-pill'),
     playerTotalRemaining: document.getElementById('player-total-remaining'),
     playerCountdown: document.getElementById('player-countdown'),
@@ -132,10 +140,19 @@
     }
   }
 
+  function clampVolume(value, fallback) {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? Math.min(1, Math.max(0, value))
+      : fallback;
+  }
+
   function loadSettings() {
     const saved = safeReadStorage(STORAGE_KEYS.settings);
+    const savedVolume = clampVolume(saved && saved.volume, NaN);
     return {
       audioEnabled: saved && typeof saved.audioEnabled === 'boolean' ? saved.audioEnabled : true,
+      volume: Number.isFinite(savedVolume) ? savedVolume : 0.85,
+      voiceURI: saved && typeof saved.voiceURI === 'string' && saved.voiceURI ? saved.voiceURI : '',
     };
   }
 
@@ -484,8 +501,14 @@
     return state.audioCtx;
   }
 
+  function effectiveVolume() {
+    if (!state.settings.audioEnabled) return 0;
+    return clampVolume(state.settings.volume, 0.85);
+  }
+
   function playTone(freq, durationSec, volume = 0.22, delaySec = 0, type = 'sine') {
-    if (!state.settings.audioEnabled) return;
+    const level = effectiveVolume();
+    if (level <= 0) return;
     const ctx = ensureAudioContext();
     if (!ctx) return;
 
@@ -493,11 +516,12 @@
       const startTime = ctx.currentTime + delaySec;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
+      const scaled = Math.max(0.0001, Math.min(1, volume * level));
       osc.type = type;
       osc.frequency.setValueAtTime(freq, startTime);
 
       gain.gain.setValueAtTime(0.0001, startTime);
-      gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.012);
+      gain.gain.exponentialRampToValueAtTime(scaled, startTime + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
 
       osc.connect(gain);
@@ -537,15 +561,105 @@
     }
   }
 
+  function voiceScore(voice) {
+    const lang = (voice.lang || '').toLowerCase();
+    const name = (voice.name || '').toLowerCase();
+    let score = 0;
+    if (lang.startsWith('en-us')) score += 90;
+    else if (lang.startsWith('en-gb')) score += 84;
+    else if (lang.startsWith('en')) score += 74;
+    if (voice.localService) score += 12;
+    if (voice.default) score += 4;
+    if (/(premium|enhanced|natural|neural|siri|google us english|google uk english|samantha|ava|allison|jenny|aria)/.test(name)) score += 12;
+    if (/(compact|novelty|espeak)/.test(name)) score -= 20;
+    return score;
+  }
+
+  function refreshVoices() {
+    if (!('speechSynthesis' in window) || typeof window.speechSynthesis.getVoices !== 'function') return;
+    const voices = window.speechSynthesis.getVoices().slice();
+    if (voices.length === 0) return;
+
+    voices.sort((a, b) => {
+      const scoreDiff = voiceScore(b) - voiceScore(a);
+      if (scoreDiff !== 0) return scoreDiff;
+      const langDiff = (a.lang || '').localeCompare(b.lang || '');
+      if (langDiff !== 0) return langDiff;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+
+    state.voices = voices;
+    state.voicesReady = true;
+
+    if (state.settings.voiceURI && !voices.some((v) => v.voiceURI === state.settings.voiceURI)) {
+      state.settings.voiceURI = '';
+      saveSettings();
+    }
+
+    populateVoiceSelect();
+  }
+
+  function populateVoiceSelect() {
+    if (!dom.voiceSelect) return;
+    const voices = state.voices;
+    const prev = state.settings.voiceURI;
+    dom.voiceSelect.innerHTML = '';
+
+    const auto = document.createElement('option');
+    auto.value = '';
+    auto.textContent = voices.length ? 'Voice: Auto (best available)' : 'Voice: System default';
+    dom.voiceSelect.appendChild(auto);
+
+    voices.forEach((voice) => {
+      const option = document.createElement('option');
+      option.value = voice.voiceURI;
+      const tags = [];
+      if (voice.lang) tags.push(voice.lang);
+      if (voice.default) tags.push('default');
+      option.textContent = tags.length ? `${voice.name} — ${tags.join(', ')}` : voice.name;
+      dom.voiceSelect.appendChild(option);
+    });
+
+    dom.voiceSelect.value = prev && voices.some((v) => v.voiceURI === prev) ? prev : '';
+  }
+
+  function getSelectedVoice() {
+    if (!state.voicesReady) refreshVoices();
+    if (!state.voices.length) return null;
+    if (state.settings.voiceURI) {
+      const match = state.voices.find((v) => v.voiceURI === state.settings.voiceURI);
+      if (match) return match;
+    }
+    const english = state.voices.filter((v) => (v.lang || '').toLowerCase().startsWith('en'));
+    const pool = english.length ? english : state.voices;
+    return pool[0] || null;
+  }
+
+  function initVoices() {
+    if (!('speechSynthesis' in window)) return;
+    refreshVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+    // Some mobile browsers populate voices only after a delay/user action
+    window.setTimeout(refreshVoices, 250);
+    window.setTimeout(refreshVoices, 1200);
+  }
+
   function speak(text) {
     if (!state.settings.audioEnabled) return;
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+    const level = effectiveVolume();
+    if (level <= 0) return;
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 1.02;
+      const voice = getSelectedVoice();
+      if (voice) {
+        utterance.voice = voice;
+        if (voice.lang) utterance.lang = voice.lang;
+      }
+      utterance.rate = 0.96;
       utterance.pitch = 1;
-      utterance.volume = 1;
+      utterance.volume = level;
       window.speechSynthesis.speak(utterance);
     } catch {
       // Ignore speech errors
@@ -576,10 +690,29 @@
 
   function syncAudioButtonUI() {
     const on = state.settings.audioEnabled;
+    const volPct = Math.round(clampVolume(state.settings.volume, 0.85) * 100);
+
     dom.btnToggleAudio.setAttribute('aria-pressed', String(on));
     dom.btnToggleAudio.setAttribute('aria-label', on ? 'Mute sound and voice' : 'Unmute sound and voice');
+    dom.btnToggleAudio.classList.toggle('is-muted', !on);
     dom.iconAudioOn.hidden = !on;
     dom.iconAudioOff.hidden = on;
+
+    if (dom.audioStatusText) dom.audioStatusText.textContent = on ? `On · ${volPct}%` : 'Muted';
+    if (dom.audioPanel) dom.audioPanel.classList.toggle('is-muted', !on);
+
+    if (dom.audioVolume) {
+      dom.audioVolume.value = String(volPct);
+      dom.audioVolume.setAttribute('aria-valuenow', String(volPct));
+    }
+    if (dom.audioVolumeValue) dom.audioVolumeValue.textContent = `${volPct}%`;
+
+    if (dom.voiceSelect) {
+      dom.voiceSelect.disabled = !('speechSynthesis' in window);
+      if (dom.voiceSelect.options.length > 0) {
+        dom.voiceSelect.value = state.settings.voiceURI || '';
+      }
+    }
   }
 
   /* =========================================================
@@ -1296,8 +1429,36 @@
       } else {
         ensureAudioContext();
         playCountdownBeep(2);
+        showToast('Sound on');
       }
     });
+
+    if (dom.audioVolume) {
+      dom.audioVolume.addEventListener('input', (e) => {
+        const next = clampVolume(Number(e.target.value) / 100, state.settings.volume);
+        state.settings.volume = next;
+        saveSettings();
+        syncAudioButtonUI();
+      });
+      dom.audioVolume.addEventListener('change', () => {
+        if (state.settings.audioEnabled) {
+          ensureAudioContext();
+          playCountdownBeep(2);
+        }
+      });
+    }
+
+    if (dom.voiceSelect) {
+      dom.voiceSelect.addEventListener('change', (e) => {
+        state.settings.voiceURI = e.target.value || '';
+        saveSettings();
+        syncAudioButtonUI();
+        if (state.settings.audioEnabled) {
+          ensureAudioContext();
+          speak('Voice selected.');
+        }
+      });
+    }
 
     dom.btnPauseResume.addEventListener('click', togglePause);
     dom.btnSkip.addEventListener('click', skipInterval);
@@ -1369,6 +1530,7 @@
      INIT
      ========================================================= */
 
+  initVoices();
   syncAudioButtonUI();
   updateOnlineStatus();
   bindEvents();

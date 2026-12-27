@@ -141,6 +141,30 @@
             </svg>
           </button>
         </div>
+
+        <div class="audio-panel" aria-label="Sound settings">
+          <div class="audio-panel-top">
+            <div class="audio-panel-status">
+              <span class="audio-panel-label">Sound</span>
+              <span id="audio-status-text" class="audio-panel-state">On</span>
+            </div>
+            <label class="audio-volume-wrap" for="audio-volume">
+              <span class="sr-only">Voice and beep volume</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              </svg>
+              <input id="audio-volume" class="audio-volume" type="range" min="0" max="100" step="1" value="85" aria-label="Sound volume">
+              <span id="audio-volume-value" class="audio-volume-value">85%</span>
+            </label>
+          </div>
+          <label class="voice-select-wrap" for="voice-select">
+            <span class="sr-only">Voice</span>
+            <select id="voice-select" class="voice-select">
+              <option value="">Voice: System default</option>
+            </select>
+          </label>
+        </div>
       </footer>
     </section>
 

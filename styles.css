@@ -394,6 +394,12 @@ body[data-screen="player"][data-paused="true"] .screen-player {
   transform: scale(0.94);
 }
 
+.circle-icon-btn.is-muted {
+  background: rgba(255, 255, 255, 0.95);
+  color: #b42318;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
+}
+
 .player-title-wrap {
   text-align: center;
   min-width: 0;
@@ -769,6 +775,115 @@ body[data-screen="player"][data-phase="rest"] .next-card {
   flex-direction: column;
   gap: 10px;
   margin-top: 8px;
+}
+
+/* Audio panel */
+.audio-panel {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.audio-panel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.audio-panel-status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 76px;
+}
+
+.audio-panel-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.audio-panel-state {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.audio-panel.is-muted .audio-panel-state {
+  color: #ffd2c7;
+}
+
+.audio-volume-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.audio-volume {
+  width: min(180px, 44vw);
+  accent-color: #ffffff;
+  cursor: pointer;
+}
+
+.audio-volume:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.audio-volume-value {
+  width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.voice-select-wrap {
+  width: 100%;
+}
+
+.voice-select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.18);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.voice-select option {
+  color: #0f1318;
+}
+
+.voice-select:disabled {
+  opacity: 0.55;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Shared Buttons */

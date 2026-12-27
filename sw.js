@@ -1,4 +1,4 @@
-const CACHE_NAME = 'abs-timer-v1';
+const CACHE_NAME = 'abs-timer-v2';
 
 const APP_SHELL = [
   './',
