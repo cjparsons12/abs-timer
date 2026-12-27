@@ -1,0 +1,60 @@
+{
+  "defaults": {
+    "work": 40,
+    "rest": 20,
+    "rounds": 2
+  },
+  "workouts": [
+    {
+      "id": "core-stability",
+      "name": "Core Stability",
+      "moves": [
+        "Forearm plank",
+        "Dead bug",
+        "Side plank, left",
+        "Side plank, right",
+        {
+          "name": "Bird dog",
+          "note": "alternate sides"
+        }
+      ]
+    },
+    {
+      "id": "upper-and-lower-abs",
+      "name": "Upper and Lower Abs",
+      "moves": [
+        "Crunches",
+        "Reverse crunches",
+        {
+          "name": "Bicycle crunches",
+          "note": "slow"
+        },
+        {
+          "name": "Leg lowers",
+          "note": "bend knees to make it easier"
+        },
+        {
+          "name": "Hollow hold",
+          "note": "tuck knees to make it easier"
+        }
+      ]
+    },
+    {
+      "id": "obliques-and-cardio",
+      "name": "Obliques and Cardio",
+      "moves": [
+        "Mountain climbers",
+        "Russian twists",
+        "Plank shoulder taps",
+        {
+          "name": "Heel taps",
+          "note": "lying on your back"
+        },
+        {
+          "name": "Plank jacks",
+          "note": "step out for low impact"
+        }
+      ]
+    }
+  ]
+}

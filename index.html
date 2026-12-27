@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1318" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Abs Timer">
+  <title>Abs Interval Timer</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-screen="home" data-phase="idle">
+  <div id="app" class="app">
+
+    <!-- HOME SCREEN -->
+    <section id="screen-home" class="screen screen-home" aria-label="Workouts">
+      <header class="home-header">
+        <div class="brand-group">
+          <img src="./icons/icon.svg" alt="" class="brand-icon" width="32" height="32">
+          <div>
+            <h1 class="brand-title">Abs Timer</h1>
+            <p class="brand-subtitle" id="home-subtitle">Core interval workouts</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span id="offline-badge" class="status-badge" hidden>Offline</span>
+          <button type="button" id="btn-open-history" class="icon-pill-btn" aria-label="Workout history and export">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M12 7v5l4 2"/>
+            </svg>
+            <span>History</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <div class="error-banner-body">
+          <strong class="error-banner-title">Couldn't load workouts.json</strong>
+          <p class="error-banner-detail" id="error-banner-detail"></p>
+          <p class="error-banner-fallback" id="error-banner-fallback"></p>
+        </div>
+        <button type="button" id="btn-retry-load" class="btn-retry">Retry</button>
+      </div>
+
+      <main class="home-main">
+        <div id="workout-list" class="workout-list" aria-live="polite">
+          <!-- Workout cards injected here -->
+        </div>
+      </main>
+    </section>
+
+    <!-- PLAYER SCREEN -->
+    <section id="screen-player" class="screen screen-player" aria-label="Active workout" hidden>
+      <header class="player-header">
+        <button type="button" id="btn-exit-player" class="circle-icon-btn" aria-label="End workout">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
+
+        <div class="player-title-wrap">
+          <div id="player-workout-name" class="player-workout-name"></div>
+          <div id="player-round-meta" class="player-round-meta"></div>
+        </div>
+
+        <button type="button" id="btn-toggle-audio" class="circle-icon-btn" aria-label="Toggle sound and voice" aria-pressed="true">
+          <svg id="icon-audio-on" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="icon-audio-off" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="22" y1="9" x2="16" y2="15"/>
+            <line x1="16" y1="9" x2="22" y2="15"/>
+          </svg>
+        </button>
+      </header>
+
+      <main class="player-main">
+        <div class="phase-row">
+          <span id="player-phase-pill" class="phase-pill">WORK</span>
+          <span id="player-total-remaining" class="total-remaining">10:00 left</span>
+        </div>
+
+        <div class="timer-stage">
+          <div id="player-countdown" class="countdown" aria-live="off">0:40</div>
+          <div class="interval-track" aria-hidden="true">
+            <div id="player-interval-bar" class="interval-bar"></div>
+          </div>
+        </div>
+
+        <div class="move-card">
+          <div id="player-move-label" class="move-eyebrow">CURRENT MOVE</div>
+          <h2 id="player-current-move" class="current-move">Forearm plank</h2>
+          <p id="player-current-note" class="current-note" hidden></p>
+        </div>
+
+        <div class="next-card">
+          <div class="next-row">
+            <span id="player-next-label" class="next-eyebrow">NEXT</span>
+            <span id="player-next-meta" class="next-meta"></span>
+          </div>
+          <div id="player-next-move" class="next-move">Dead bug</div>
+          <div id="player-next-note" class="next-note" hidden></div>
+        </div>
+      </main>
+
+      <footer class="player-footer">
+        <div id="player-segments" class="segments" aria-hidden="true"></div>
+        <div class="controls-row">
+          <button type="button" id="btn-prev" class="control-btn control-secondary" aria-label="Previous interval">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
+            </svg>
+          </button>
+
+          <button type="button" id="btn-pause-resume" class="control-btn control-primary" aria-label="Pause workout">
+            <svg id="icon-pause" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4" width="4.5" height="16" rx="1.5"/>
+              <rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/>
+            </svg>
+            <svg id="icon-play" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+              <path d="M7 4.8v14.4a1 1 0 0 0 1.52.85l11.2-7.2a1 1 0 0 0 0-1.7L8.52 3.95A1 1 0 0 0 7 4.8z"/>
+            </svg>
+            <span id="label-pause-resume">Pause</span>
+          </button>
+
+          <button type="button" id="btn-skip" class="control-btn control-secondary" aria-label="Skip to next interval">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/>
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- DONE SCREEN -->
+    <section id="screen-done" class="screen screen-done" aria-label="Workout complete" hidden>
+      <div class="done-content">
+        <div class="done-badge" aria-hidden="true">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6 9 17l-5-5"/>
+          </svg>
+        </div>
+        <p class="done-eyebrow">Workout logged</p>
+        <h2 id="done-workout-name" class="done-title">Core Stability</h2>
+
+        <div class="done-stats">
+          <div class="stat-box">
+            <span class="stat-value" id="done-duration">10:00</span>
+            <span class="stat-label">Total Time</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-value" id="done-rounds">2</span>
+            <span class="stat-label">Rounds</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-value" id="done-total-runs">1</span>
+            <span class="stat-label">Times Done</span>
+          </div>
+        </div>
+
+        <p id="done-note" class="done-note"></p>
+
+        <div class="done-actions">
+          <button type="button" id="btn-done-home" class="btn-primary btn-block">Back to Workouts</button>
+          <button type="button" id="btn-done-again" class="btn-secondary btn-block">Do Again</button>
+          <button type="button" id="btn-done-export" class="btn-ghost btn-block">Export History JSON</button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- HISTORY SHEET / MODAL -->
+  <div id="modal-history" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="history-title" hidden>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="history-title" class="modal-title">Workout History</h2>
+          <p id="history-summary" class="modal-subtitle">0 workouts logged</p>
+        </div>
+        <button type="button" id="btn-close-history" class="circle-icon-btn modal-close-btn" aria-label="Close history">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-actions-bar">
+        <button type="button" id="btn-export-history" class="btn-primary btn-sm">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Export JSON</span>
+        </button>
+        <button type="button" id="btn-clear-history" class="btn-danger-ghost btn-sm" hidden>Clear History</button>
+      </div>
+
+      <div id="history-list" class="history-list">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- EXIT CONFIRMATION MODAL -->
+  <div id="modal-exit" class="modal-backdrop modal-center" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden>
+    <div class="confirm-card">
+      <h2 id="exit-title" class="confirm-title">End this workout?</h2>
+      <p class="confirm-body">Your progress won't be logged until the final interval finishes.</p>
+      <div class="confirm-actions">
+        <button type="button" id="btn-exit-cancel" class="btn-secondary">Keep Going</button>
+        <button type="button" id="btn-exit-confirm" class="btn-danger">End Workout</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
