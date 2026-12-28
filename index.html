@@ -30,7 +30,13 @@
         </div>
         <div class="header-actions">
           <span id="offline-badge" class="status-badge" hidden>Offline</span>
-          <button type="button" id="btn-open-history" class="icon-pill-btn" aria-label="Workout history and export">
+          <button type="button" id="btn-open-settings" class="icon-pill-btn icon-only-btn" aria-label="Settings" title="Settings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.55V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.04H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.85a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.49a1.7 1.7 0 0 0 1-1.55V3a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1.04H21a2 2 0 0 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15z"/>
+            </svg>
+          </button>
+          <button type="button" id="btn-open-history" class="icon-pill-btn" aria-label="Workout history">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
               <path d="M3 3v5h5"/>
@@ -140,30 +146,6 @@
             </svg>
           </button>
         </div>
-
-        <div class="audio-panel" aria-label="Sound settings">
-          <div class="audio-panel-top">
-            <div class="audio-panel-status">
-              <span class="audio-panel-label">Sound</span>
-              <span id="audio-status-text" class="audio-panel-state">On</span>
-            </div>
-            <label class="audio-volume-wrap" for="audio-volume">
-              <span class="sr-only">Voice and beep volume</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-              </svg>
-              <input id="audio-volume" class="audio-volume" type="range" min="0" max="100" step="1" value="85" aria-label="Sound volume">
-              <span id="audio-volume-value" class="audio-volume-value">85%</span>
-            </label>
-          </div>
-          <label class="voice-select-wrap" for="voice-select">
-            <span class="sr-only">Voice</span>
-            <select id="voice-select" class="voice-select">
-              <option value="">Voice: System default</option>
-            </select>
-          </label>
-        </div>
       </footer>
     </section>
 
@@ -181,7 +163,7 @@
         <div class="done-stats">
           <div class="stat-box">
             <span class="stat-value" id="done-duration">10:00</span>
-            <span class="stat-label">Total Time</span>
+            <span class="stat-label">Actual Time</span>
           </div>
           <div class="stat-box">
             <span class="stat-value" id="done-rounds">2</span>
@@ -230,6 +212,8 @@
           </svg>
           <span>Export JSON</span>
         </button>
+        <button type="button" id="btn-import-history" class="btn-secondary btn-sm">Import JSON</button>
+        <input type="file" id="input-import-history" accept="application/json,.json" hidden>
         <button type="button" id="btn-clear-history" class="btn-danger-ghost btn-sm" hidden>Clear History</button>
       </div>
 
@@ -239,11 +223,51 @@
     </div>
   </div>
 
+  <!-- SETTINGS SHEET / MODAL -->
+  <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="settings-title" class="modal-title">Settings</h2>
+          <p class="modal-subtitle">Sound and voice (saved on this device)</p>
+        </div>
+        <button type="button" id="btn-close-settings" class="circle-icon-btn modal-close-btn" aria-label="Close settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-group">
+        <label class="settings-label" for="audio-volume">Volume</label>
+        <div class="settings-volume-row">
+          <input id="audio-volume" class="audio-volume" type="range" min="0" max="100" step="1" value="85" aria-label="Sound volume">
+          <span id="audio-volume-value" class="audio-volume-value">85%</span>
+        </div>
+        <p class="settings-hint">Controls countdown beeps and voice announcements.</p>
+      </div>
+
+      <div class="settings-group">
+        <label class="settings-label" for="voice-select">Voice</label>
+        <select id="voice-select" class="voice-select">
+          <option value="">Voice: System default</option>
+        </select>
+        <p class="settings-hint">Uses voices installed on your device. “Auto” picks the best English voice available.</p>
+      </div>
+
+      <div class="settings-group settings-inline">
+        <button type="button" id="btn-test-voice" class="btn-secondary btn-sm">Test voice</button>
+        <span id="audio-status-text" class="settings-status">Sound on</span>
+      </div>
+    </div>
+  </div>
+
   <!-- EXIT CONFIRMATION MODAL -->
   <div id="modal-exit" class="modal-backdrop modal-center" role="dialog" aria-modal="true" aria-labelledby="exit-title" hidden>
     <div class="confirm-card">
       <h2 id="exit-title" class="confirm-title">End this workout?</h2>
-      <p class="confirm-body">Your progress won't be logged until the final interval finishes.</p>
+      <p class="confirm-body">Your timer is paused. Ending now logs a partial workout (not counted in Done N×).</p>
       <div class="confirm-actions">
         <button type="button" id="btn-exit-cancel" class="btn-secondary">Keep Going</button>
         <button type="button" id="btn-exit-confirm" class="btn-danger">End Workout</button>

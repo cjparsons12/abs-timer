@@ -100,15 +100,17 @@ button:focus-visible {
 
 .home-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .brand-icon {
@@ -124,6 +126,7 @@ button:focus-visible {
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .brand-subtitle {
@@ -135,7 +138,20 @@ button:focus-visible {
 .header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+  flex-shrink: 0;
   gap: 8px;
+}
+
+.icon-only-btn {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .status-badge {
@@ -357,6 +373,10 @@ body[data-screen="player"][data-phase="work"] .screen-player {
 
 body[data-screen="player"][data-phase="rest"] .screen-player {
   background: linear-gradient(170deg, var(--rest-bg-2) 0%, var(--rest-bg-1) 100%);
+}
+
+body[data-screen="player"][data-phase="prep"] .screen-player {
+  background: linear-gradient(170deg, #4b5563 0%, #2f3642 100%);
 }
 
 body[data-screen="player"][data-paused="true"] .screen-player {
@@ -777,97 +797,84 @@ body[data-screen="player"][data-phase="rest"] .next-card {
   margin-top: 8px;
 }
 
-/* Audio panel */
-.audio-panel {
-  width: 100%;
-  background: rgba(0, 0, 0, 0.24);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 14px;
-  padding: 10px 12px;
+/* Settings sheet controls */
+.settings-group {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.audio-panel-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 10px;
 }
 
-.audio-panel-status {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 76px;
-}
-
-.audio-panel-label {
-  font-size: 0.72rem;
+.settings-label {
+  font-size: 0.9rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--text-primary);
 }
 
-.audio-panel-state {
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: #ffffff;
-}
-
-.audio-panel.is-muted .audio-panel-state {
-  color: #ffd2c7;
-}
-
-.audio-volume-wrap {
-  display: inline-flex;
+.settings-volume-row {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+}
+
+.settings-volume-row .audio-volume {
   flex: 1;
-  justify-content: flex-end;
-  color: rgba(255, 255, 255, 0.9);
+  width: auto;
+}
+
+.settings-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.settings-inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-status {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
 }
 
 .audio-volume {
-  width: min(180px, 44vw);
-  accent-color: #ffffff;
+  accent-color: #ff8a4c;
   cursor: pointer;
-}
-
-.audio-volume:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  height: 28px;
 }
 
 .audio-volume-value {
-  width: 38px;
+  width: 42px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.voice-select-wrap {
-  width: 100%;
+  color: var(--text-primary);
 }
 
 .voice-select {
   width: 100%;
   min-width: 0;
-  padding: 8px 10px;
-  border-radius: 10px;
+  padding: 11px 12px;
+  border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.25);
   color: #ffffff;
-  font-size: 0.82rem;
+  font-size: 0.88rem;
   font-weight: 600;
 }
 
 .voice-select option {
   color: #0f1318;
+  background: #ffffff;
 }
 
 .voice-select:disabled {
@@ -875,6 +882,7 @@ body[data-screen="player"][data-phase="rest"] .next-card {
 }
 
 .sr-only {
+
   position: absolute !important;
   width: 1px;
   height: 1px;
@@ -994,6 +1002,7 @@ body[data-screen="player"][data-phase="rest"] .next-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow-y: auto;
 }
 
 .modal-header {
@@ -1023,12 +1032,13 @@ body[data-screen="player"][data-phase="rest"] .next-card {
 
 .modal-actions-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .history-list {
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

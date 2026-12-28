@@ -13,6 +13,7 @@
     work: '#df5b22',
     rest: '#1f5ea8',
     paused: '#313c4b',
+    prep: '#374151',
   };
 
   const state = {
@@ -40,6 +41,14 @@
 
     voices: [],
     voicesReady: false,
+
+    // New behavior tracking
+    wasRunningBeforeExitDialog: false,
+    workPerformedSec: 0,
+    actualActiveSec: 0,
+    lastAccountAt: 0,
+    hiddenAt: 0,
+    hiddenSnapshot: null, // { index, remainingMs, endAt, paused }
   };
 
   // DOM references
@@ -52,6 +61,7 @@
     homeSubtitle: document.getElementById('home-subtitle'),
     offlineBadge: document.getElementById('offline-badge'),
     btnOpenHistory: document.getElementById('btn-open-history'),
+    btnOpenSettings: document.getElementById('btn-open-settings'),
     errorBanner: document.getElementById('error-banner'),
     errorBannerDetail: document.getElementById('error-banner-detail'),
     errorBannerFallback: document.getElementById('error-banner-fallback'),
@@ -66,11 +76,6 @@
     btnToggleAudio: document.getElementById('btn-toggle-audio'),
     iconAudioOn: document.getElementById('icon-audio-on'),
     iconAudioOff: document.getElementById('icon-audio-off'),
-    audioStatusText: document.getElementById('audio-status-text'),
-    audioVolume: document.getElementById('audio-volume'),
-    audioVolumeValue: document.getElementById('audio-volume-value'),
-    voiceSelect: document.getElementById('voice-select'),
-    audioPanel: document.querySelector('.audio-panel'),
     playerPhasePill: document.getElementById('player-phase-pill'),
     playerTotalRemaining: document.getElementById('player-total-remaining'),
     playerCountdown: document.getElementById('player-countdown'),
@@ -106,8 +111,19 @@
     historySummary: document.getElementById('history-summary'),
     btnCloseHistory: document.getElementById('btn-close-history'),
     btnExportHistory: document.getElementById('btn-export-history'),
+    btnImportHistory: document.getElementById('btn-import-history'),
+    inputImportHistory: document.getElementById('input-import-history'),
     btnClearHistory: document.getElementById('btn-clear-history'),
     historyList: document.getElementById('history-list'),
+
+    // Settings modal
+    modalSettings: document.getElementById('modal-settings'),
+    btnCloseSettings: document.getElementById('btn-close-settings'),
+    audioVolume: document.getElementById('audio-volume'),
+    audioVolumeValue: document.getElementById('audio-volume-value'),
+    voiceSelect: document.getElementById('voice-select'),
+    btnTestVoice: document.getElementById('btn-test-voice'),
+    audioStatusText: document.getElementById('audio-status-text'),
 
     // Exit confirmation modal
     modalExit: document.getElementById('modal-exit'),
@@ -474,11 +490,11 @@
   function showErrorBanner(detail, fallback) {
     dom.errorBannerDetail.textContent = detail;
     dom.errorBannerFallback.textContent = fallback;
-    dom.errorBanner.hidden = false;
+    dom.errorBanner.toggleAttribute('hidden', false);
   }
 
   function hideErrorBanner() {
-    dom.errorBanner.hidden = true;
+    dom.errorBanner.toggleAttribute('hidden', true);
   }
 
   /* =========================================================
@@ -539,7 +555,9 @@
   }
 
   function playTransitionBeep(phase) {
-    if (phase === 'work') {
+    if (phase === 'prep') {
+      playTone(659.25, 0.14, 0.18, 0, 'sine');
+    } else if (phase === 'work') {
       playTone(880, 0.16, 0.26, 0, 'triangle');
       playTone(1046.5, 0.22, 0.22, 0.11, 'triangle');
     } else if (phase === 'rest') {
@@ -670,6 +688,11 @@
     const interval = state.schedule[index];
     if (!interval) return;
 
+    if (interval.type === 'prep') {
+      speak(`Get ready. First move: ${interval.name}.`);
+      return;
+    }
+
     if (interval.type === 'work') {
       speak(interval.name);
       return;
@@ -695,11 +718,10 @@
     dom.btnToggleAudio.setAttribute('aria-pressed', String(on));
     dom.btnToggleAudio.setAttribute('aria-label', on ? 'Mute sound and voice' : 'Unmute sound and voice');
     dom.btnToggleAudio.classList.toggle('is-muted', !on);
-    dom.iconAudioOn.hidden = !on;
-    dom.iconAudioOff.hidden = on;
+    dom.iconAudioOn.toggleAttribute('hidden', !on);
+    dom.iconAudioOff.toggleAttribute('hidden', on);
 
-    if (dom.audioStatusText) dom.audioStatusText.textContent = on ? `On · ${volPct}%` : 'Muted';
-    if (dom.audioPanel) dom.audioPanel.classList.toggle('is-muted', !on);
+    if (dom.audioStatusText) dom.audioStatusText.textContent = on ? `Sound on · ${volPct}%` : 'Muted';
 
     if (dom.audioVolume) {
       dom.audioVolume.value = String(volPct);
@@ -756,9 +778,9 @@
   function setScreen(screen) {
     state.screen = screen;
     dom.body.dataset.screen = screen;
-    dom.screenHome.hidden = screen !== 'home';
-    dom.screenPlayer.hidden = screen !== 'player';
-    dom.screenDone.hidden = screen !== 'done';
+    dom.screenHome.toggleAttribute('hidden', screen !== 'home');
+    dom.screenPlayer.toggleAttribute('hidden', screen !== 'player');
+    dom.screenDone.toggleAttribute('hidden', screen !== 'done');
     updateThemeColor();
   }
 
@@ -769,7 +791,8 @@
         color = THEME_COLORS.paused;
       } else {
         const current = state.schedule[state.currentIndex];
-        color = current && current.type === 'rest' ? THEME_COLORS.rest : THEME_COLORS.work;
+        if (current && current.type === 'prep') color = THEME_COLORS.prep;
+        else color = current && current.type === 'rest' ? THEME_COLORS.rest : THEME_COLORS.work;
       }
     }
     dom.metaThemeColor.setAttribute('content', color);
@@ -782,6 +805,10 @@
   function getWorkoutHistoryEntries(workoutId) {
     const entries = state.history[workoutId];
     return Array.isArray(entries) ? entries : [];
+  }
+
+  function getCompletedWorkoutEntries(workoutId) {
+    return getWorkoutHistoryEntries(workoutId).filter((entry) => entry && entry.completed !== false);
   }
 
   function renderHome() {
@@ -801,7 +828,7 @@
 
     for (const workout of workouts) {
       const built = buildSchedule(workout, defaults);
-      const entries = getWorkoutHistoryEntries(workout.id);
+      const completedEntries = getCompletedWorkoutEntries(workout.id);
       const hasCustomMoveTiming = workout.moves.some((m) => m.work !== undefined || m.rest !== undefined);
 
       const card = document.createElement('button');
@@ -842,10 +869,10 @@
 
       const historyTag = document.createElement('span');
       historyTag.className = 'workout-history-tag';
-      if (entries.length > 0) {
-        const latest = entries[entries.length - 1];
+      if (completedEntries.length > 0) {
+        const latest = completedEntries[completedEntries.length - 1];
         const rel = latest && latest.completedAt ? formatDateRelative(latest.completedAt) : '';
-        historyTag.textContent = rel ? `Done ${entries.length}× · ${rel}` : `Done ${entries.length}×`;
+        historyTag.textContent = rel ? `Done ${completedEntries.length}× · ${rel}` : `Done ${completedEntries.length}×`;
       } else {
         historyTag.classList.add('is-empty');
         historyTag.textContent = 'Not done yet';
@@ -887,12 +914,16 @@
 
   function getTotalRemainingMs(now) {
     if (!state.schedule.length) return 0;
-    const currentRem = state.paused
-      ? state.remainingMs
-      : Math.max(0, state.intervalEndAt - now);
+    const current = state.schedule[state.currentIndex];
+    const currentRem = current && current.type === 'prep'
+      ? 0
+      : state.paused
+        ? state.remainingMs
+        : Math.max(0, state.intervalEndAt - now);
 
     let futureMs = 0;
     for (let i = state.currentIndex + 1; i < state.schedule.length; i++) {
+      if (state.schedule[i].type === 'prep') continue;
       futureMs += state.schedule[i].durationSec * 1000;
     }
     return currentRem + futureMs;
@@ -901,13 +932,30 @@
   function renderSegments() {
     dom.playerSegments.innerHTML = '';
     for (let i = 0; i < state.schedule.length; i++) {
+      const item = state.schedule[i];
+      if (item.type === 'prep') continue;
       const seg = document.createElement('div');
       seg.className = 'segment';
-      if (state.schedule[i].type === 'rest') seg.classList.add('is-rest');
+      if (item.type === 'rest') seg.classList.add('is-rest');
       if (i < state.currentIndex) seg.classList.add('is-done');
       else if (i === state.currentIndex) seg.classList.add('is-active');
       dom.playerSegments.appendChild(seg);
     }
+  }
+
+  // Credit active time (excluding Get ready prep and paused/skipped time)
+  function accountUntil(ts) {
+    const from = state.lastAccountAt || ts;
+    const to = Math.max(from, ts);
+    if (!state.paused && to > from) {
+      const current = state.schedule[state.currentIndex];
+      if (current && current.type !== 'prep') {
+        const secs = (to - from) / 1000;
+        state.actualActiveSec += secs;
+        if (current.type === 'work') state.workPerformedSec += secs;
+      }
+    }
+    state.lastAccountAt = to;
   }
 
   function startWorkout(workout) {
@@ -917,20 +965,45 @@
     const built = buildSchedule(workout, state.config.defaults);
     if (built.intervals.length === 0) return;
 
+    const firstWork = built.intervals.find((item) => item.type === 'work') || built.intervals[0];
+    const prepInterval = {
+      type: 'prep',
+      name: firstWork.name,
+      note: firstWork.note || '',
+      durationSec: 10,
+      round: 1,
+      totalRounds: built.rounds,
+      moveIndex: 0,
+      totalMoves: workout.moves.length,
+      isFinalInterval: false,
+      isPrep: true,
+    };
+
     state.activeWorkout = workout;
-    state.schedule = built.intervals;
-    state.totalDurationSec = built.totalDurationSec;
+    state.schedule = [prepInterval, ...built.intervals];
+    state.totalDurationSec = built.totalDurationSec; // Get ready excluded from 10:00 total
     state.currentIndex = 0;
     state.paused = false;
     state.lastBeepSecond = null;
     state.hasLoggedCurrentRun = false;
+    state.wasRunningBeforeExitDialog = false;
+    state.workPerformedSec = 0;
+    state.actualActiveSec = 0;
+    state.lastAccountAt = 0;
+    state.hiddenAt = 0;
+    state.hiddenSnapshot = null;
 
     const now = Date.now();
-    state.remainingMs = state.schedule[0].durationSec * 1000;
+    state.remainingMs = prepInterval.durationSec * 1000;
     state.intervalEndAt = now + state.remainingMs;
+    state.lastAccountAt = now;
 
     dom.playerWorkoutName.textContent = workout.name;
     dom.body.dataset.paused = 'false';
+
+    closeHistoryModal();
+    closeSettingsModal();
+    dom.modalExit.toggleAttribute('hidden', true);
 
     syncAudioButtonUI();
     setScreen('player');
@@ -939,7 +1012,7 @@
     startTickLoop();
     requestWakeLock();
 
-    playTransitionBeep(state.schedule[0].type);
+    playTransitionBeep('prep');
     announceInterval(0);
   }
 
@@ -957,32 +1030,41 @@
 
   function tick() {
     if (state.screen !== 'player' || state.paused) return;
+    if (document.visibilityState === 'hidden') return;
 
     const now = Date.now();
     let advanced = false;
+    let crossedFromPrep = false;
 
-    // Advance cleanly using timestamps so backgrounding/sleep stays accurate
     while (now >= state.intervalEndAt) {
-      const overshootMs = now - state.intervalEndAt;
+      const prev = state.schedule[state.currentIndex];
+      accountUntil(state.intervalEndAt);
+
       if (state.currentIndex >= state.schedule.length - 1) {
-        finishWorkout();
+        finishWorkout(true);
         return;
       }
 
+      const prevEnd = state.intervalEndAt;
       state.currentIndex += 1;
       const next = state.schedule[state.currentIndex];
-      state.intervalEndAt = now + next.durationSec * 1000 - overshootMs;
+      state.intervalEndAt = prevEnd + next.durationSec * 1000;
+      state.remainingMs = Math.max(0, state.intervalEndAt - now);
       state.lastBeepSecond = null;
+      state.lastAccountAt = prevEnd;
       advanced = true;
+      if (prev && prev.type === 'prep') crossedFromPrep = true;
     }
 
     state.remainingMs = Math.max(0, state.intervalEndAt - now);
+    accountUntil(now);
 
     if (advanced) {
       renderSegments();
       const landed = state.schedule[state.currentIndex];
       playTransitionBeep(landed.type);
-      announceInterval(state.currentIndex);
+      // Prep already announced the first move.
+      if (!crossedFromPrep) announceInterval(state.currentIndex);
     }
 
     // Beep during the last 3 seconds of each interval
@@ -1011,11 +1093,17 @@
     updateThemeColor();
 
     // Header round meta
-    dom.playerRoundMeta.textContent = `Round ${interval.round} of ${interval.totalRounds} · Move ${interval.moveIndex + 1}/${interval.totalMoves}`;
+    if (interval.type === 'prep') {
+      dom.playerRoundMeta.textContent = 'Get ready · starting soon';
+    } else {
+      dom.playerRoundMeta.textContent = `Round ${interval.round} of ${interval.totalRounds} · Move ${interval.moveIndex + 1}/${interval.totalMoves}`;
+    }
 
-    // Phase pill & total remaining
+    // Phase pill & total remaining (always excludes Get ready)
     if (state.paused) {
       dom.playerPhasePill.textContent = 'PAUSED';
+    } else if (interval.type === 'prep') {
+      dom.playerPhasePill.textContent = 'GET READY';
     } else if (interval.type === 'work') {
       dom.playerPhasePill.textContent = 'WORK';
     } else {
@@ -1031,14 +1119,19 @@
     dom.playerIntervalBar.style.width = `${progressPct}%`;
 
     // Current move
-    if (interval.type === 'work') {
+    if (interval.type === 'prep') {
+      dom.playerMoveLabel.textContent = 'FIRST MOVE';
+      dom.playerCurrentMove.textContent = interval.name;
+      dom.playerCurrentNote.textContent = interval.note || 'Get in position';
+      dom.playerCurrentNote.toggleAttribute('hidden', false);
+    } else if (interval.type === 'work') {
       dom.playerMoveLabel.textContent = 'CURRENT MOVE';
       dom.playerCurrentMove.textContent = interval.name;
       if (interval.note) {
         dom.playerCurrentNote.textContent = interval.note;
-        dom.playerCurrentNote.hidden = false;
+        dom.playerCurrentNote.toggleAttribute('hidden', false);
       } else {
-        dom.playerCurrentNote.hidden = true;
+        dom.playerCurrentNote.toggleAttribute('hidden', true);
       }
     } else {
       dom.playerMoveLabel.textContent = interval.isFinalInterval ? 'COOL DOWN' : 'RECOVER';
@@ -1046,63 +1139,98 @@
       dom.playerCurrentNote.textContent = interval.isFinalInterval
         ? 'Almost done — breathe it out'
         : 'Shake it out & get ready';
-      dom.playerCurrentNote.hidden = false;
+      dom.playerCurrentNote.toggleAttribute('hidden', false);
     }
 
     // Next move card
-    const nextInterval = state.schedule[state.currentIndex + 1];
-    const nextWork = getNextWorkInterval(state.currentIndex);
-
-    if (interval.type === 'work') {
-      dom.playerNextLabel.textContent = 'NEXT';
-      if (nextWork) {
-        const restGap = nextInterval && nextInterval.type === 'rest'
-          ? `after ${formatDurationShort(nextInterval.durationSec)} rest`
-          : 'straight into';
-        dom.playerNextMeta.textContent = nextWork.round > interval.round
-          ? `Round ${nextWork.round} · ${restGap}`
-          : restGap;
-        dom.playerNextMove.textContent = nextWork.name;
-        if (nextWork.note) {
-          dom.playerNextNote.textContent = nextWork.note;
-          dom.playerNextNote.hidden = false;
-        } else {
-          dom.playerNextNote.hidden = true;
-        }
-      } else if (nextInterval && nextInterval.type === 'rest') {
-        dom.playerNextMeta.textContent = formatDurationShort(nextInterval.durationSec);
-        dom.playerNextMove.textContent = 'Final rest';
-        dom.playerNextNote.hidden = true;
+    if (interval.type === 'prep') {
+      const afterFirst = getNextWorkInterval(state.currentIndex + 1);
+      dom.playerNextLabel.textContent = 'UP NEXT';
+      dom.playerNextMeta.textContent = afterFirst
+        ? `After first move · ${formatDurationShort(afterFirst.durationSec)}`
+        : 'After first move';
+      dom.playerNextMove.textContent = afterFirst ? afterFirst.name : 'Final rest';
+      if (afterFirst && afterFirst.note) {
+        dom.playerNextNote.textContent = afterFirst.note;
+        dom.playerNextNote.toggleAttribute('hidden', false);
       } else {
-        dom.playerNextMeta.textContent = '';
-        dom.playerNextMove.textContent = 'Workout complete';
-        dom.playerNextNote.hidden = true;
+        dom.playerNextNote.toggleAttribute('hidden', true);
       }
     } else {
-      dom.playerNextLabel.textContent = 'UP NEXT';
-      if (nextWork) {
-        dom.playerNextMeta.textContent = nextWork.round > interval.round
-          ? `Round ${nextWork.round} · ${formatDurationShort(nextWork.durationSec)}`
-          : formatDurationShort(nextWork.durationSec);
-        dom.playerNextMove.textContent = nextWork.name;
-        if (nextWork.note) {
-          dom.playerNextNote.textContent = nextWork.note;
-          dom.playerNextNote.hidden = false;
+      const nextInterval = state.schedule[state.currentIndex + 1];
+      const nextWork = getNextWorkInterval(state.currentIndex);
+
+      if (interval.type === 'work') {
+        dom.playerNextLabel.textContent = 'NEXT';
+        if (nextWork) {
+          const restGap = nextInterval && nextInterval.type === 'rest'
+            ? `after ${formatDurationShort(nextInterval.durationSec)} rest`
+            : 'straight into';
+          dom.playerNextMeta.textContent = nextWork.round > interval.round
+            ? `Round ${nextWork.round} · ${restGap}`
+            : restGap;
+          dom.playerNextMove.textContent = nextWork.name;
+          if (nextWork.note) {
+            dom.playerNextNote.textContent = nextWork.note;
+            dom.playerNextNote.toggleAttribute('hidden', false);
+          } else {
+            dom.playerNextNote.toggleAttribute('hidden', true);
+          }
+        } else if (nextInterval && nextInterval.type === 'rest') {
+          dom.playerNextMeta.textContent = formatDurationShort(nextInterval.durationSec);
+          dom.playerNextMove.textContent = 'Final rest';
+          dom.playerNextNote.toggleAttribute('hidden', true);
         } else {
-          dom.playerNextNote.hidden = true;
+          dom.playerNextMeta.textContent = '';
+          dom.playerNextMove.textContent = 'Workout complete';
+          dom.playerNextNote.toggleAttribute('hidden', true);
         }
       } else {
-        dom.playerNextMeta.textContent = '';
-        dom.playerNextMove.textContent = 'Workout complete';
-        dom.playerNextNote.hidden = true;
+        dom.playerNextLabel.textContent = 'UP NEXT';
+        if (nextWork) {
+          dom.playerNextMeta.textContent = nextWork.round > interval.round
+            ? `Round ${nextWork.round} · ${formatDurationShort(nextWork.durationSec)}`
+            : formatDurationShort(nextWork.durationSec);
+          dom.playerNextMove.textContent = nextWork.name;
+          if (nextWork.note) {
+            dom.playerNextNote.textContent = nextWork.note;
+            dom.playerNextNote.toggleAttribute('hidden', false);
+          } else {
+            dom.playerNextNote.toggleAttribute('hidden', true);
+          }
+        } else {
+          dom.playerNextMeta.textContent = '';
+          dom.playerNextMove.textContent = 'Workout complete';
+          dom.playerNextNote.toggleAttribute('hidden', true);
+        }
       }
     }
 
-    // Pause / Resume button
-    dom.iconPause.hidden = state.paused;
-    dom.iconPlay.hidden = !state.paused;
+    // Pause / Resume button (toggleAttribute works on SVG elements)
+    dom.iconPause.toggleAttribute('hidden', state.paused);
+    dom.iconPlay.toggleAttribute('hidden', !state.paused);
     dom.labelPauseResume.textContent = state.paused ? 'Resume' : 'Pause';
     dom.btnPauseResume.setAttribute('aria-label', state.paused ? 'Resume workout' : 'Pause workout');
+  }
+
+  function pauseTimerInternal() {
+    if (state.screen !== 'player' || state.paused) return;
+    const now = Date.now();
+    accountUntil(now);
+    state.remainingMs = Math.max(0, state.intervalEndAt - now);
+    state.paused = true;
+    state.lastAccountAt = now;
+    cancelSpeech();
+    releaseWakeLock();
+  }
+
+  function resumeTimerInternal() {
+    if (state.screen !== 'player' || !state.paused) return;
+    const now = Date.now();
+    state.paused = false;
+    state.intervalEndAt = now + state.remainingMs;
+    state.lastAccountAt = now;
+    requestWakeLock();
   }
 
   function togglePause() {
@@ -1110,14 +1238,9 @@
     ensureAudioContext();
 
     if (state.paused) {
-      state.paused = false;
-      state.intervalEndAt = Date.now() + state.remainingMs;
-      requestWakeLock();
+      resumeTimerInternal();
     } else {
-      state.remainingMs = Math.max(0, state.intervalEndAt - Date.now());
-      state.paused = true;
-      cancelSpeech();
-      releaseWakeLock();
+      pauseTimerInternal();
     }
 
     renderPlayerFrame(Date.now());
@@ -1127,16 +1250,19 @@
     if (state.screen !== 'player') return;
     ensureAudioContext();
 
+    const now = Date.now();
+    accountUntil(now);
+
     if (state.currentIndex >= state.schedule.length - 1) {
-      finishWorkout();
+      finishWorkout(false);
       return;
     }
 
     state.currentIndex += 1;
     const next = state.schedule[state.currentIndex];
-    const now = Date.now();
     state.remainingMs = next.durationSec * 1000;
     state.intervalEndAt = now + state.remainingMs;
+    state.lastAccountAt = now;
     state.lastBeepSecond = null;
 
     renderSegments();
@@ -1156,6 +1282,8 @@
     if (!current) return;
 
     const now = Date.now();
+    accountUntil(now);
+
     const currentRem = state.paused ? state.remainingMs : Math.max(0, state.intervalEndAt - now);
     const elapsedMs = current.durationSec * 1000 - currentRem;
 
@@ -1168,6 +1296,7 @@
     }
 
     state.intervalEndAt = now + state.remainingMs;
+    state.lastAccountAt = now;
     state.lastBeepSecond = null;
 
     renderSegments();
@@ -1182,49 +1311,173 @@
     stopTickLoop();
     cancelSpeech();
     releaseWakeLock();
-    dom.modalExit.hidden = true;
+    dom.modalExit.toggleAttribute('hidden', true);
+    state.wasRunningBeforeExitDialog = false;
     dom.body.dataset.phase = 'idle';
     dom.body.dataset.paused = 'false';
     setScreen('home');
     renderHome();
   }
 
-  function finishWorkout() {
+  function openExitDialog() {
+    if (state.screen !== 'player') return;
+    state.wasRunningBeforeExitDialog = !state.paused;
+    pauseTimerInternal();
+    renderPlayerFrame(Date.now());
+    dom.modalExit.toggleAttribute('hidden', false);
+  }
+
+  function keepGoingFromExitDialog() {
+    const shouldResume = state.wasRunningBeforeExitDialog;
+    state.wasRunningBeforeExitDialog = false;
+    dom.modalExit.toggleAttribute('hidden', true);
+    if (state.screen === 'player' && shouldResume) {
+      resumeTimerInternal();
+    }
+    renderPlayerFrame(Date.now());
+  }
+
+  function finishWorkout(completed = true) {
+    // Always close the exit dialog (and any open sheets)
+    dom.modalExit.toggleAttribute('hidden', true);
+    state.wasRunningBeforeExitDialog = false;
+    closeHistoryModal();
+    closeSettingsModal();
+
     stopTickLoop();
+    cancelSpeech();
     releaseWakeLock();
 
+    if (!state.paused) {
+      accountUntil(Math.min(Date.now(), state.intervalEndAt));
+    }
+
+    const isCompleted = Boolean(completed);
     const workout = state.activeWorkout;
-    const totalSec = state.totalDurationSec;
-    const rounds = state.schedule.length > 0 ? state.schedule[0].totalRounds : 0;
+    const totalRounds = state.schedule.length > 0 ? state.schedule[0].totalRounds : 0;
+    const actualDurationSec = Math.max(0, Math.round(state.actualActiveSec));
+    const workSec = Math.max(0, Math.round(state.workPerformedSec));
 
     if (workout && !state.hasLoggedCurrentRun) {
       state.hasLoggedCurrentRun = true;
       const list = Array.isArray(state.history[workout.id]) ? state.history[workout.id] : [];
       list.push({
         completedAt: new Date().toISOString(),
-        durationSec: totalSec,
-        rounds,
+        durationSec: actualDurationSec,
+        workSec,
+        rounds: totalRounds,
+        completed: isCompleted,
         workoutName: workout.name,
-        intervals: state.schedule.length,
+        intervals: state.schedule.filter((item) => item.type !== 'prep').length,
       });
+      list.sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
       state.history[workout.id] = list;
       saveHistory();
     }
 
-    const runs = workout ? getWorkoutHistoryEntries(workout.id).length : 0;
+    const runs = workout ? getCompletedWorkoutEntries(workout.id).length : 0;
 
     dom.doneWorkoutName.textContent = workout ? workout.name : 'Workout';
-    dom.doneDuration.textContent = formatMMSS(totalSec);
-    dom.doneRounds.textContent = String(rounds);
+    dom.doneDuration.textContent = formatMMSS(actualDurationSec);
+    dom.doneRounds.textContent = String(totalRounds);
     dom.doneTotalRuns.textContent = String(runs);
-    dom.doneNote.textContent = `Logged to history at ${formatDateTime(new Date().toISOString())}.`;
+    const loggedAt = formatDateTime(new Date().toISOString());
+    dom.doneNote.textContent = isCompleted
+      ? `Completed and logged to history at ${loggedAt}.`
+      : `Partial workout logged at ${loggedAt} (not counted in Done N×).`;
 
     dom.body.dataset.phase = 'idle';
     dom.body.dataset.paused = 'false';
     setScreen('done');
 
     playTransitionBeep('done');
-    speak('Workout complete.');
+    speak(isCompleted ? 'Workout complete.' : 'Workout logged.');
+  }
+
+  // Count full intervals crossed since hidden (from snapshot) until now
+  function countIntervalsPassed(snap, now) {
+    let boundary = snap.endAt;
+    let idx = snap.index;
+    let passed = 0;
+    while (boundary <= now) {
+      passed += 1;
+      if (idx + 1 >= state.schedule.length) break;
+      idx += 1;
+      boundary += state.schedule[idx].durationSec * 1000;
+    }
+    return { passed, landedIndex: idx, nextBoundary: boundary };
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState === 'hidden') {
+      if (state.screen === 'player') {
+        const now = Date.now();
+        accountUntil(now);
+        state.hiddenAt = now;
+        state.hiddenSnapshot = {
+          index: state.currentIndex,
+          remainingMs: state.paused ? state.remainingMs : Math.max(0, state.intervalEndAt - now),
+          endAt: state.paused ? now + state.remainingMs : state.intervalEndAt,
+          paused: state.paused,
+        };
+        stopTickLoop();
+        releaseWakeLock();
+      }
+      return;
+    }
+
+    if (document.visibilityState !== 'visible') return;
+    if (state.screen !== 'player') return;
+
+    const now = Date.now();
+    const snap = state.hiddenSnapshot;
+    state.hiddenSnapshot = null;
+
+    if (!snap) {
+      startTickLoop();
+      if (!state.paused) {
+        tick();
+        requestWakeLock();
+      }
+      return;
+    }
+
+    if (snap.paused || state.paused) {
+      state.paused = true;
+      state.remainingMs = snap.remainingMs;
+      state.lastAccountAt = now;
+      startTickLoop();
+      renderPlayerFrame(now);
+      return;
+    }
+
+    const { passed } = countIntervalsPassed(snap, now);
+
+    if (passed > 1) {
+      // More than one full interval passed while hidden: pause where the user left off.
+      state.currentIndex = snap.index;
+      state.remainingMs = snap.remainingMs;
+      state.intervalEndAt = now + state.remainingMs;
+      state.paused = true;
+      state.lastAccountAt = now;
+      state.lastBeepSecond = null;
+      cancelSpeech();
+      releaseWakeLock();
+      startTickLoop();
+      renderSegments();
+      renderPlayerFrame(now);
+      showToast('Paused — intervals passed while away');
+      return;
+    }
+
+    // At most one interval boundary crossed: continue from timestamps.
+    state.intervalEndAt = snap.endAt;
+    state.remainingMs = Math.max(0, state.intervalEndAt - now);
+    state.lastAccountAt = state.hiddenAt;
+    state.paused = false;
+    startTickLoop();
+    tick();
+    requestWakeLock();
   }
 
   /* =========================================================
@@ -1242,6 +1495,7 @@
           workoutName: entry.workoutName || findWorkoutName(workoutId) || workoutId,
           completedAt: entry.completedAt || '',
           durationSec: typeof entry.durationSec === 'number' ? entry.durationSec : 0,
+          completed: entry.completed !== false,
         });
       }
     }
@@ -1258,18 +1512,21 @@
   function openHistoryModal() {
     resetClearConfirm();
     renderHistoryModal();
-    dom.modalHistory.hidden = false;
+    dom.modalHistory.toggleAttribute('hidden', false);
   }
 
   function closeHistoryModal() {
     resetClearConfirm();
-    dom.modalHistory.hidden = true;
+    dom.modalHistory.toggleAttribute('hidden', true);
   }
 
   function renderHistoryModal() {
     const entries = getFlattenedHistory();
-    dom.historySummary.textContent = `${entries.length} workout${entries.length === 1 ? '' : 's'} logged`;
-    dom.btnClearHistory.hidden = entries.length === 0;
+    const completedCount = entries.filter((e) => e.completed).length;
+    dom.historySummary.textContent = entries.length === 0
+      ? '0 workouts logged'
+      : `${entries.length} workout${entries.length === 1 ? '' : 's'} logged · ${completedCount} completed`;
+    dom.btnClearHistory.toggleAttribute('hidden', entries.length === 0);
     dom.historyList.innerHTML = '';
 
     if (entries.length === 0) {
@@ -1293,7 +1550,9 @@
 
       const date = document.createElement('div');
       date.className = 'history-entry-date';
-      date.textContent = formatDateTime(entry.completedAt);
+      date.textContent = entry.completed
+        ? formatDateTime(entry.completedAt)
+        : `${formatDateTime(entry.completedAt)} · Partial`;
 
       main.append(name, date);
 
@@ -1374,14 +1633,144 @@
     showToast(`Downloaded ${filename}`);
   }
 
+  function validateAndImportHistoryPayload(raw) {
+    if (!isPlainObject(raw)) {
+      throw new Error('File must contain a JSON object.');
+    }
+
+    let map = null;
+    const reservedKeys = new Set(['app', 'version', 'exportedAt', 'workouts', 'defaults']);
+    if (isPlainObject(raw.history)) {
+      map = raw.history;
+    } else if (
+      Object.keys(raw).length > 0 &&
+      !Object.keys(raw).some((k) => reservedKeys.has(k)) &&
+      Object.values(raw).every((v) => Array.isArray(v) && v.length > 0)
+    ) {
+      map = raw; // Also accept a bare { workoutId: [...] } map
+    } else {
+      throw new Error('Missing a "history" object from an exported Abs Timer file.');
+    }
+
+    // Validate everything first so an invalid file never partially mutates history.
+    const validated = [];
+    for (const [workoutId, list] of Object.entries(map)) {
+      if (!workoutId.trim() || !Array.isArray(list)) {
+        throw new Error(`Entries for "${workoutId}" must be an array.`);
+      }
+      for (const item of list) {
+        if (!isPlainObject(item)) {
+          throw new Error(`History item in "${workoutId}" must be an object.`);
+        }
+        if (typeof item.completedAt !== 'string' || !item.completedAt.trim() || !Number.isFinite(Date.parse(item.completedAt))) {
+          throw new Error(`Invalid completedAt in "${workoutId}" history entry.`);
+        }
+        if (typeof item.durationSec !== 'number' || !Number.isFinite(item.durationSec) || item.durationSec < 0) {
+          throw new Error(`Invalid durationSec in "${workoutId}" history entry.`);
+        }
+
+        const normalized = {
+          completedAt: item.completedAt,
+          durationSec: Math.round(item.durationSec),
+          completed: typeof item.completed === 'boolean' ? item.completed : true,
+          workoutName: typeof item.workoutName === 'string' && item.workoutName.trim()
+            ? item.workoutName
+            : (findWorkoutName(workoutId) || workoutId),
+        };
+        if (typeof item.rounds === 'number' && Number.isFinite(item.rounds) && item.rounds >= 0) {
+          normalized.rounds = Math.round(item.rounds);
+        }
+        if (typeof item.workSec === 'number' && Number.isFinite(item.workSec) && item.workSec >= 0) {
+          normalized.workSec = Math.round(item.workSec);
+        }
+
+        const isoKey = new Date(item.completedAt).toISOString();
+        validated.push({ workoutId, dedupeKey: `${workoutId}\u0000${isoKey}`, entry: normalized });
+      }
+    }
+
+    const seen = new Set();
+    for (const [workoutId, list] of Object.entries(state.history)) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (item && typeof item.completedAt === 'string' && Number.isFinite(Date.parse(item.completedAt))) {
+          seen.add(`${workoutId}\u0000${new Date(item.completedAt).toISOString()}`);
+        }
+      }
+    }
+
+    let added = 0;
+    let skipped = 0;
+    for (const { workoutId, dedupeKey, entry } of validated) {
+      if (seen.has(dedupeKey)) {
+        skipped += 1;
+        continue;
+      }
+      seen.add(dedupeKey);
+      if (!Array.isArray(state.history[workoutId])) state.history[workoutId] = [];
+      state.history[workoutId].push(entry);
+      added += 1;
+    }
+
+    for (const list of Object.values(state.history)) {
+      if (Array.isArray(list)) {
+        list.sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
+      }
+    }
+
+    if (added > 0) saveHistory();
+    renderHistoryModal();
+    renderHome();
+    return { added, skipped };
+  }
+
+  async function handleImportFileSelected(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new Error('File is not valid JSON.');
+      }
+      const { added, skipped } = validateAndImportHistoryPayload(parsed);
+      if (added === 0 && skipped > 0) {
+        showToast(`Already imported (${skipped} duplicate${skipped === 1 ? '' : 's'} skipped)`);
+      } else {
+        showToast(`Imported ${added} run${added === 1 ? '' : 's'}${skipped ? `, ${skipped} duplicate${skipped === 1 ? '' : 's'} skipped` : ''}`);
+      }
+    } catch (err) {
+      showToast(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /* =========================================================
+     SETTINGS SHEET (HOME)
+     ========================================================= */
+
+  function openSettingsModal() {
+    refreshVoices();
+    populateVoiceSelect();
+    syncAudioButtonUI();
+    dom.modalSettings.toggleAttribute('hidden', false);
+  }
+
+  function closeSettingsModal() {
+    dom.modalSettings.toggleAttribute('hidden', true);
+  }
+
   function showToast(message) {
     dom.toast.textContent = message;
-    dom.toast.hidden = false;
+    dom.toast.toggleAttribute('hidden', false);
     if (state.toastTimerId !== null) {
       clearTimeout(state.toastTimerId);
     }
     state.toastTimerId = window.setTimeout(() => {
-      dom.toast.hidden = true;
+      dom.toast.toggleAttribute('hidden', true);
     }, 2600);
   }
 
@@ -1390,7 +1779,7 @@
      ========================================================= */
 
   function updateOnlineStatus() {
-    dom.offlineBadge.hidden = navigator.onLine !== false;
+    dom.offlineBadge.toggleAttribute('hidden', navigator.onLine !== false);
   }
 
   function registerServiceWorker() {
@@ -1410,22 +1799,39 @@
 
   function bindEvents() {
     dom.btnRetryLoad.addEventListener('click', loadWorkoutsConfig);
+
+    // History modal
     dom.btnOpenHistory.addEventListener('click', openHistoryModal);
     dom.btnCloseHistory.addEventListener('click', closeHistoryModal);
     dom.modalHistory.addEventListener('click', (e) => {
       if (e.target === dom.modalHistory) closeHistoryModal();
     });
-
     dom.btnExportHistory.addEventListener('click', exportHistoryJson);
     dom.btnDoneExport.addEventListener('click', exportHistoryJson);
     dom.btnClearHistory.addEventListener('click', handleClearHistoryClick);
 
+    // History import
+    dom.btnImportHistory.addEventListener('click', () => {
+      dom.inputImportHistory.value = '';
+      dom.inputImportHistory.click();
+    });
+    dom.inputImportHistory.addEventListener('change', handleImportFileSelected);
+
+    // Settings sheet (volume & voice)
+    dom.btnOpenSettings.addEventListener('click', openSettingsModal);
+    dom.btnCloseSettings.addEventListener('click', closeSettingsModal);
+    dom.modalSettings.addEventListener('click', (e) => {
+      if (e.target === dom.modalSettings) closeSettingsModal();
+    });
+
+    // Mute stays in the player
     dom.btnToggleAudio.addEventListener('click', () => {
       state.settings.audioEnabled = !state.settings.audioEnabled;
       saveSettings();
       syncAudioButtonUI();
       if (!state.settings.audioEnabled) {
         cancelSpeech();
+        showToast('Muted');
       } else {
         ensureAudioContext();
         playCountdownBeep(2);
@@ -1460,20 +1866,31 @@
       });
     }
 
+    if (dom.btnTestVoice) {
+      dom.btnTestVoice.addEventListener('click', () => {
+        ensureAudioContext();
+        if (!state.settings.audioEnabled) {
+          showToast('Sound is muted');
+          return;
+        }
+        playCountdownBeep(2);
+        speak('Forearm plank.');
+      });
+    }
+
     dom.btnPauseResume.addEventListener('click', togglePause);
     dom.btnSkip.addEventListener('click', skipInterval);
     dom.btnPrev.addEventListener('click', previousInterval);
 
-    dom.btnExitPlayer.addEventListener('click', () => {
-      dom.modalExit.hidden = false;
-    });
-    dom.btnExitCancel.addEventListener('click', () => {
-      dom.modalExit.hidden = true;
-    });
+    // Exit dialog pauses timer; Keep Going resumes only if it was running before
+    dom.btnExitPlayer.addEventListener('click', openExitDialog);
+    dom.btnExitCancel.addEventListener('click', keepGoingFromExitDialog);
     dom.modalExit.addEventListener('click', (e) => {
-      if (e.target === dom.modalExit) dom.modalExit.hidden = true;
+      if (e.target === dom.modalExit) keepGoingFromExitDialog();
     });
-    dom.btnExitConfirm.addEventListener('click', exitToHome);
+    dom.btnExitConfirm.addEventListener('click', () => {
+      finishWorkout(false);
+    });
 
     dom.btnDoneHome.addEventListener('click', () => {
       setScreen('home');
@@ -1483,30 +1900,32 @@
       if (state.activeWorkout) startWorkout(state.activeWorkout);
     });
 
-    // Re-acquire Wake Lock and re-sync timer immediately on visibilitychange
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        if (state.screen === 'player' && !state.paused) {
-          tick();
-          requestWakeLock();
-        }
-      }
-    });
+    // Pause handling when page visibility changes (avoid fast-forwarding/logging)
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
 
     // Helpful keyboard shortcuts on desktop
     document.addEventListener('keydown', (e) => {
-      if (state.screen !== 'player') {
-        if (e.key === 'Escape' && !dom.modalHistory.hidden) {
-          closeHistoryModal();
+      if (e.key === 'Escape') {
+        if (!dom.modalSettings.hidden) {
+          closeSettingsModal();
+          return;
         }
-        return;
+        if (!dom.modalHistory.hidden) {
+          closeHistoryModal();
+          return;
+        }
       }
 
+      if (state.screen !== 'player') return;
+
       if (!dom.modalExit.hidden) {
-        if (e.key === 'Escape') dom.modalExit.hidden = true;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          keepGoingFromExitDialog();
+        }
         return;
       }
 
@@ -1521,7 +1940,7 @@
         previousInterval();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        dom.modalExit.hidden = false;
+        openExitDialog();
       }
     });
   }
